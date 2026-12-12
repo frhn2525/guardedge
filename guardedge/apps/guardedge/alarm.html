@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GuardEdge Pos Satpam</title>
+<style>
+  :root { --bg:#111214; --panel:#1b1d21; --line:#2c2f35; --fg:#e8e8ea; --dim:#9a9ca3;
+          --ok:#1f9d6b; --warn:#d99a1e; --bad:#d93b3b; }
+  * { box-sizing:border-box; margin:0; }
+  body { background:var(--bg); color:var(--fg); font:15px/1.45 system-ui, sans-serif; padding:16px; }
+  header { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:14px; }
+  h1 { font-size:20px; font-weight:600; }
+  .dim { color:var(--dim); font-size:13px; }
+  button { background:var(--panel); color:var(--fg); border:1px solid var(--line); border-radius:8px; padding:8px 14px; cursor:pointer; font-size:14px; }
+  button.primary { background:var(--bad); border-color:var(--bad); }
+  #banner { border-radius:14px; padding:22px; text-align:center; margin-bottom:14px; background:var(--panel); border:1px solid var(--line); transition:background .3s; }
+  #banner .big { font-size:44px; font-weight:700; letter-spacing:2px; }
+  #banner.NORMAL { background:#0f3a2a; border-color:var(--ok); }
+  #banner.WASPADA { background:#4a3608; border-color:var(--warn); }
+  #banner.INTRUSI { background:#5a1111; border-color:var(--bad); animation:blink 1s infinite; }
+  @keyframes blink { 50% { background:#8a1a1a; } }
+  .grid { display:grid; grid-template-columns: 1.4fr 1fr; gap:14px; }
+  @media (max-width: 860px) { .grid { grid-template-columns:1fr; } }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; }
+  .panel h2 { font-size:14px; font-weight:600; color:var(--dim); margin-bottom:10px; text-transform:uppercase; letter-spacing:.5px; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:10px; }
+  .tile { background:var(--bg); border:1px solid var(--line); border-radius:10px; padding:10px; }
+  .tile b { display:block; font-size:22px; font-variant-numeric:tabular-nums; }
+  .tile span { color:var(--dim); font-size:12px; }
+  #photo { width:100%; border-radius:8px; background:#000; min-height:200px; object-fit:contain; display:block; }
+  #verdict { margin-top:10px; padding:10px; border-radius:8px; background:var(--bg); font-weight:600; }
+  #verdict.yes { background:#5a1111; } #verdict.no { background:#0f3a2a; }
+  ul { list-style:none; padding:0; max-height:300px; overflow:auto; }
+  li { padding:6px 0; border-bottom:1px solid var(--line); font-size:13px; }
+  li time { color:var(--dim); margin-right:8px; font-variant-numeric:tabular-nums; }
+  .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:6px; background:var(--dim); }
+  .dot.on { background:var(--ok); } .dot.off { background:var(--bad); }
+</style>
+</head>
+<body>
+<header>
+  <div><h1>GuardEdge · Pos Satpam</h1><div class="dim">Ruang Server 1 · <span id="conn">menghubungkan…</span> · <span id="ver"></span></div></div>
+  <div><button id="sound">🔈 Aktifkan suara alarm</button> <button id="ack" class="primary" hidden>Matikan bunyi</button></div>
+</header>
+
+<div id="banner"><div class="big" id="status">—</div><div id="reasons" class="dim">menunggu data dari Raspi</div></div>
+
+<div class="grid">
+  <div class="panel">
+    <h2>Foto Intrusi + Verifikasi AI</h2>
+    <img id="photo" alt="Belum ada foto">
+    <div id="verdict">Belum ada event intrusi</div>
+  </div>
+  <div>
+    <div class="panel" style="margin-bottom:14px">
+      <h2>Sensor</h2>
+      <div class="tiles">
+        <div class="tile"><b id="t">—</b><span>Suhu °C</span></div>
+        <div class="tile"><b id="h">—</b><span>Kelembapan %</span></div>
+        <div class="tile"><b id="d">—</b><span>Jarak cm</span></div>
+        <div class="tile"><b id="s">—</b><span>Suara (puncak)</span></div>
+        <div class="tile"><b id="p">—</b><span>PIR</span></div>
+        <div class="tile"><b id="q">—</b><span>Antrean cloud</span></div>
+      </div>
+      <div class="dim" style="margin-top:10px" id="devices"></div>
+    </div>
+    <div class="panel"><h2>Riwayat</h2><ul id="log"></ul></div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let audio = null, beeping = null, acked = null, lastEvent = null, eventReasons = {};
+
+function fmt(v, d = 1) { return v === null || v === undefined ? "—" : (typeof v === "number" ? v.toFixed(d) : v); }
+function time(ts) { return new Date(ts).toLocaleTimeString("id-ID"); }
+
+function beep() {
+  if (!audio) return;
+  const o = audio.createOscillator(), g = audio.createGain();
+  o.type = "square"; o.frequency.value = 880; g.gain.value = 0.15;
+  o.connect(g); g.connect(audio.destination); o.start(); o.stop(audio.currentTime + 0.25);
+}
+function alarm(on) {
+  if (on && !beeping) beeping = setInterval(beep, 500);
+  if (!on && beeping) { clearInterval(beeping); beeping = null; }
+  $("ack").hidden = !beeping;
+}
+$("sound").onclick = () => { audio = audio || new AudioContext(); $("sound").textContent = "🔊 Suara aktif"; beep(); };
+$("ack").onclick = () => { acked = lastEvent; alarm(false); };
+
+function onStatus(s) {
+  if (!s) return;
+  $("banner").className = s.status;
+  $("status").textContent = s.status + (s.env_alarm ? " · ALARM SUHU" : "");
+  const held = s.status === "INTRUSI" && !(s.reasons && s.reasons.length);
+  $("reasons").textContent = held
+    ? `Event ${s.event_id} · pemicu: ${(eventReasons[s.event_id] || []).join(", ") || "-"} · menunggu ruangan tenang`
+    : s.reasons && s.reasons.length ? "Pemicu: " + s.reasons.join(", ") + " (skor " + s.score + ")" : "Tidak ada pemicu";
+  $("t").textContent = fmt(s.temperature); $("h").textContent = fmt(s.humidity);
+  $("d").textContent = fmt(s.distance_cm); $("s").textContent = fmt(s.sound_peak, 0);
+  $("p").textContent = s.pir ? "GERAK" : "diam"; $("q").textContent = s.queue ?? "—";
+  $("ver").textContent = `fusion ${s.version} @ ${s.node} · cloud ${s.cloud_online ? "online" : "OFFLINE"}`;
+  if (s.status === "INTRUSI" && s.event_id) { lastEvent = s.event_id; if (acked !== s.event_id) alarm(true); }
+  if (s.status !== "INTRUSI") alarm(false);
+}
+function onSnapshot(p) {
+  if (!p) return;
+  eventReasons[p.event_id] = p.reasons;
+  $("photo").src = "data:image/jpeg;base64," + p.jpeg_b64;
+}
+function onVerify(v) {
+  if (!v) return;
+  if (v.annotated_b64) $("photo").src = "data:image/jpeg;base64," + v.annotated_b64;
+  $("verdict").className = v.person ? "yes" : "no";
+  $("verdict").textContent = (v.person ? `⚠️ ${v.count} ORANG terdeteksi` : "✓ Tidak ada orang di foto") +
+    ` · conf ${v.confidence.toFixed(2)} · ${v.latency_ms.toFixed(0)} ms di ${v.node} · event ${v.event_id}`;
+}
+function onDevices(d) {
+  $("devices").innerHTML = Object.entries(d || {}).map(([k, on]) => `<span class="dot ${on ? "on" : "off"}"></span>${k} ${on ? "online" : "OFFLINE"}`).join(" &nbsp; ");
+}
+function addLog(e) {
+  const li = document.createElement("li");
+  li.innerHTML = `<time>${time(e.ts)}</time>`; li.append(e.text);
+  $("log").prepend(li);
+  while ($("log").children.length > 50) $("log").lastChild.remove();
+}
+
+function connect() {
+  const es = new EventSource("/events");
+  es.onopen = () => $("conn").textContent = "tersambung";
+  es.onerror = () => $("conn").textContent = "terputus, mencoba lagi…";
+  es.addEventListener("init", e => {
+    const s = JSON.parse(e.data); $("log").innerHTML = "";
+    s.log.slice().reverse().forEach(addLog);
+    onSnapshot(s.snapshot); onVerify(s.verify); onDevices(s.devices); onStatus(s.status);
+  });
+  es.addEventListener("status", e => onStatus(JSON.parse(e.data)));
+  es.addEventListener("snapshot", e => onSnapshot(JSON.parse(e.data)));
+  es.addEventListener("verify", e => onVerify(JSON.parse(e.data)));
+  es.addEventListener("devices", e => onDevices(JSON.parse(e.data)));
+  es.addEventListener("log", e => addLog(JSON.parse(e.data)));
+}
+connect();
+</script>
+</body>
+</html>

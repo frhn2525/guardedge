@@ -1,0 +1,130 @@
+# AI pod: PREFER laptop (near-edge, lebih cepat), cadangan Raspi (sensor).
+# tolerationSeconds 30: jika laptop mati/putus, pod dipindah ke Raspi setelah ~30 detik (bukan default 5 menit).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ai
+  namespace: guardedge
+  labels: {app: ai}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: ai}}
+  template:
+    metadata:
+      labels: {app: ai}
+    spec:
+      hostNetwork: true
+      automountServiceAccountToken: false
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - {key: guardedge/role, operator: In, values: [near-edge, sensor]}
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            preference:
+              matchExpressions:
+              - {key: guardedge/role, operator: In, values: [near-edge]}
+      tolerations:
+      - {key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 30}
+      - {key: node.kubernetes.io/not-ready, operator: Exists, effect: NoExecute, tolerationSeconds: 30}
+      containers:
+      - name: ai
+        image: docker.io/bigbrain25/guardedge:v2
+        imagePullPolicy: IfNotPresent
+        command: ["sh", "-c", "MQTT_HOST=$MQTT_HOST_LAN exec python -m guardedge.ai"]
+        envFrom:
+        - configMapRef: {name: guardedge-config}
+        - secretRef: {name: guardedge-secret}
+        env:
+        - {name: AI_THREADS, value: "4"}
+        - name: NODE_NAME
+          valueFrom: {fieldRef: {fieldPath: spec.nodeName}}
+        resources:
+          requests: {cpu: 500m, memory: 384Mi}
+          limits: {cpu: "3", memory: 1Gi}
+        livenessProbe:
+          exec:
+            command: ["python", "-c", "import time,sys; sys.exit(time.time()-float(open('/tmp/healthy').read())>30)"]
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          failureThreshold: 3
+---
+# Alarm satpam: layar satpam ada di laptop -> wajib di near-edge.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: alarm
+  namespace: guardedge
+  labels: {app: alarm}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: alarm}}
+  template:
+    metadata:
+      labels: {app: alarm}
+    spec:
+      nodeSelector: {guardedge/role: near-edge}
+      hostNetwork: true
+      automountServiceAccountToken: false
+      tolerations:
+      - {key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute}
+      - {key: node.kubernetes.io/not-ready, operator: Exists, effect: NoExecute}
+      containers:
+      - name: alarm
+        image: docker.io/bigbrain25/guardedge:v2
+        imagePullPolicy: IfNotPresent
+        command: ["sh", "-c", "MQTT_HOST=$MQTT_HOST_LAN exec python -m guardedge.alarm"]
+        envFrom:
+        - configMapRef: {name: guardedge-config}
+        - secretRef: {name: guardedge-secret}
+        env:
+        - {name: ALARM_PORT, value: "8080"}
+        - name: NODE_NAME
+          valueFrom: {fieldRef: {fieldPath: spec.nodeName}}
+        resources:
+          requests: {cpu: 50m, memory: 64Mi}
+          limits: {cpu: 500m, memory: 256Mi}
+        livenessProbe:
+          httpGet: {path: /healthz, port: 8080}
+          initialDelaySeconds: 10
+          periodSeconds: 10
+---
+# Agen monitor: DaemonSet -> otomatis berjalan di SETIAP node edge (termasuk edge baru).
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: monitor
+  namespace: guardedge
+  labels: {app: monitor}
+spec:
+  selector: {matchLabels: {app: monitor}}
+  template:
+    metadata:
+      labels: {app: monitor}
+    spec:
+      hostNetwork: true
+      automountServiceAccountToken: false
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - {key: node-role.kubernetes.io/edge, operator: Exists}
+      containers:
+      - name: monitor
+        image: docker.io/bigbrain25/guardedge:v2
+        imagePullPolicy: IfNotPresent
+        command: ["python", "-m", "guardedge.monitor"]
+        envFrom:
+        - configMapRef: {name: guardedge-config}
+        - secretRef: {name: guardedge-secret}
+        env:
+        - name: NODE_NAME
+          valueFrom: {fieldRef: {fieldPath: spec.nodeName}}
+        resources:
+          requests: {cpu: 10m, memory: 32Mi}
+          limits: {cpu: 100m, memory: 96Mi}

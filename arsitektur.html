@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arsitektur GuardEdge</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #1f1f1e; color: #ececec;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex; justify-content: center; padding: 32px 16px;
+  }
+  .wrap { width: 100%; max-width: 780px; }
+  .layer { border-radius: 20px; padding: 16px 18px 18px; text-align: center; }
+  .layer > h2 { font-size: 15px; font-weight: 500; }
+  .layer > p.sub { font-size: 12px; margin-top: 3px; }
+  .loc { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 10px; margin-bottom: 6px; }
+  .cloud { background: #3c3489; border: 1px solid #7f77dd; }
+  .cloud > h2 { color: #eeedfe; }
+  .cloud > p.sub { color: #afa9ec; }
+  .edge { background: #085041; border: 1px solid #1d9e75; }
+  .edge > h2 { color: #e1f5ee; }
+  .edge > p.sub { color: #5dcaa5; }
+  .edge .loc { background: #04342c; color: #9fe1cb; }
+  .near { background: #633806; border: 1px solid #ba7517; }
+  .near > h2 { color: #faeeda; }
+  .near > p.sub { color: #fac775; }
+  .near .loc { background: #412402; color: #fac775; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 14px; }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+  .stack { display: grid; gap: 10px; margin-top: 14px; }
+  .box {
+    background: #1f1f1e; border: 1px solid rgba(255,255,255,.18);
+    border-radius: 8px; padding: 10px 8px; text-align: center;
+  }
+  .box b { display: block; font-size: 14px; font-weight: 500; color: #fff; }
+  .box span { display: block; font-size: 12px; color: #c9c9c9; margin-top: 3px; }
+  .box.ds { border-style: dashed; border-color: rgba(255,255,255,.4); }
+  .box.fo { background: transparent; border: 1px dashed #ef9f27; }
+  .box.fo b { color: #fac775; }
+  .box.fo span { color: #fac775; opacity: .85; }
+  .device { background: #444441; border: 1px solid #888780; }
+  .device b { color: #f1efe8; }
+  .device span { color: #d3d1c7; }
+  .cols { display: grid; grid-template-columns: 1.3fr 72px 1fr; }
+  .mid { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+  .mid small { font-size: 11px; color: #b4b2a9; text-align: center; line-height: 1.3; }
+  .arrows { display: grid; height: 44px; }
+  .arrows.c1 { grid-template-columns: 1fr; }
+  .arrows.c3 { grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+  .a { position: relative; display: flex; justify-content: center; }
+  .a svg { width: 12px; height: 44px; overflow: visible; }
+  .a .lbl {
+    position: absolute; left: calc(50% + 14px); top: 50%; transform: translateY(-50%);
+    font-size: 12px; color: #b4b2a9; white-space: nowrap;
+  }
+  .legend {
+    display: flex; flex-wrap: wrap; gap: 18px; justify-content: center;
+    margin-top: 22px; font-size: 12px; color: #b4b2a9;
+  }
+  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  @media (max-width: 640px) {
+    .cols { grid-template-columns: 1fr; }
+    .mid { padding: 8px 0; }
+    .mid svg { transform: rotate(90deg); }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <svg width="0" height="0" style="position:absolute">
+    <defs>
+      <marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M2 1L8 5L2 9" fill="none" stroke="#b4b2a9" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </marker>
+    </defs>
+  </svg>
+
+  <!-- Cloud -->
+  <div class="layer cloud">
+    <h2>Cloud (lewat Tailscale)</h2>
+    <p class="sub">Pusat orkestrasi</p>
+    <div class="grid2">
+      <div class="box"><b>VPS 1: CloudCore</b><span>K8s control plane</span></div>
+      <div class="box"><b>VPS 2: worker</b><span>InfluxDB, Grafana, alert Telegram</span></div>
+    </div>
+  </div>
+
+  <div class="cols">
+    <div class="arrows c1"><div class="a">
+      <svg viewBox="0 0 12 44"><line x1="6" y1="4" x2="6" y2="40" stroke="#b4b2a9" stroke-width="1.2" marker-start="url(#ah)" marker-end="url(#ah)"/></svg>
+      <span class="lbl">kontrol + data</span>
+    </div></div>
+    <div></div>
+    <div class="arrows c1"><div class="a">
+      <svg viewBox="0 0 12 44"><line x1="6" y1="4" x2="6" y2="40" stroke="#b4b2a9" stroke-width="1.2" marker-start="url(#ah)" marker-end="url(#ah)"/></svg>
+      <span class="lbl">kontrol + data</span>
+    </div></div>
+  </div>
+
+  <!-- Edges -->
+  <div class="cols">
+    <div class="layer edge">
+      <span class="loc">Di ruang server</span>
+      <h2>Edge 1: Raspberry Pi</h2>
+      <p class="sub">Device edge, arm64, label sensor</p>
+      <div class="stack">
+        <div class="box"><b>Mosquitto</b><span>Broker lokal + auth</span></div>
+        <div class="box"><b>Fusion pod</b><span>Skor ancaman, bunyikan buzzer</span></div>
+        <div class="box"><b>Camera pod</b><span>Ambil foto saat INTRUSI</span></div>
+        <div class="box fo"><b>AI pod (cadangan)</b><span>Hanya muncul saat laptop mati</span></div>
+        <div class="box ds"><b>Agen monitor</b><span>DaemonSet</span></div>
+      </div>
+    </div>
+
+    <div class="mid">
+      <small>foto +<br>status</small>
+      <svg width="48" height="12" viewBox="0 0 48 12" style="overflow:visible"><line x1="4" y1="6" x2="44" y2="6" stroke="#b4b2a9" stroke-width="1.2" marker-end="url(#ah)"/></svg>
+      <small>MQTT</small>
+    </div>
+
+    <div class="layer near">
+      <span class="loc">Di pos satpam</span>
+      <h2>Edge 2: Laptop (VM)</h2>
+      <p class="sub">Near edge, amd64, resource besar</p>
+      <div class="stack">
+        <div class="box"><b>AI pod</b><span>Deteksi orang, failover ke Raspi</span></div>
+        <div class="box"><b>Alarm satpam</b><span>Notifikasi lokal, tanpa internet</span></div>
+        <div class="box ds"><b>Agen monitor</b><span>DaemonSet</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Arrows to devices -->
+  <div class="cols">
+    <div class="arrows c3">
+      <div class="a"><svg viewBox="0 0 12 44"><line x1="6" y1="40" x2="6" y2="4" stroke="#b4b2a9" stroke-width="1.2" marker-end="url(#ah)"/></svg></div>
+      <div class="a"><svg viewBox="0 0 12 44"><line x1="6" y1="4" x2="6" y2="40" stroke="#b4b2a9" stroke-width="1.2" marker-start="url(#ah)" marker-end="url(#ah)"/></svg></div>
+      <div class="a"><svg viewBox="0 0 12 44"><line x1="6" y1="40" x2="6" y2="4" stroke="#b4b2a9" stroke-width="1.2" marker-end="url(#ah)"/></svg></div>
+    </div>
+    <div></div>
+    <div class="arrows c1">
+      <div class="a"><svg viewBox="0 0 12 44"><line x1="6" y1="4" x2="6" y2="40" stroke="#b4b2a9" stroke-width="1.2" marker-end="url(#ah)"/></svg></div>
+    </div>
+  </div>
+
+  <!-- Devices -->
+  <div class="cols">
+    <div class="grid3">
+      <div class="box device"><b>ESP32 A</b><span>DHT22, suara</span></div>
+      <div class="box device"><b>ESP32 B</b><span>PIR, HC-SR04, buzzer</span></div>
+      <div class="box device"><b>Webcam USB</b><span>Mengarah ke pintu</span></div>
+    </div>
+    <div></div>
+    <div class="box device"><b>Layar satpam</b><span>Peringatan + suara alarm</span></div>
+  </div>
+
+  <div class="legend">
+    <span><i style="background:#3c3489;border:1px solid #7f77dd"></i>Cloud</span>
+    <span><i style="background:#085041;border:1px solid #1d9e75"></i>Device edge</span>
+    <span><i style="background:#633806;border:1px solid #ba7517"></i>Near edge</span>
+    <span><i style="background:#444441;border:1px solid #888780"></i>Perangkat</span>
+    <span><i style="border:1px dashed rgba(255,255,255,.5)"></i>Jalan di setiap edge (DaemonSet)</span>
+    <span><i style="border:1px dashed #ef9f27"></i>Hanya saat failover</span>
+  </div>
+
+</div>
+</body>
+</html>

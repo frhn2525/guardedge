@@ -1,0 +1,6 @@
+paho-mqtt==2.1.0
+requests==2.32.3
+flask==3.0.3
+numpy==1.26.4
+opencv-python-headless==4.10.0.84
+onnxruntime==1.19.2

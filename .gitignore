@@ -1,4 +1,24 @@
+# Whitelist: hanya source code yang ikut ke repo (laporan, foto uji, log, dan rahasia tetap lokal)
+/*
+!/.gitignore
+!/README.md
+!/ESP32_SPEC.md
+!/PLAN.md
+!/arsitektur.html
+!/guardedge/
+!/presentasi/
+!/script/
+!/dokumentasi/
+/dokumentasi/*
+!/dokumentasi/tools/
+
+# Rahasia dan file lokal
+secrets.env
+*.env
+guardedge/.venv/
 __pycache__/
 *.pyc
-.env
-secrets.env
+
+# Model YOLOv8n (lisensi AGPL-3.0 Ultralytics), dibuat ulang dengan `yolo export`
+*.onnx
+*.pt

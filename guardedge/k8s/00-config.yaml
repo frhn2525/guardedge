@@ -1,0 +1,67 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: guardedge
+---
+# Ambang deteksi & alamat layanan: diatur terpusat dari cloud (ConfigMap)
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: guardedge-config
+  namespace: guardedge
+data:
+  ROOM: room1
+  TZ: Asia/Jakarta
+  WINDOW_S: "5"
+  DIST_DELTA_CM: "30"
+  SOUND_THRESHOLD: "2500"
+  SOUND_AVG_MIN: "400"
+  TEMP_MAX: "30"
+  HUM_MAX: "80"
+  INTRUSION_HOLD_S: "30"
+  BUZZER_MS: "10000"
+  PERSON_CONF: "0.45"
+  MQTT_PORT: "1884"
+  # Broker di Raspi; laptop mengakses lewat LAN supaya tetap jalan saat internet putus
+  MQTT_HOST_LAN: "192.168.110.80"
+  # Cloud (VPS2) lewat Tailscale
+  INFLUX_URL: "http://100.88.137.43:30086"
+  INFLUX_ORG: guardedge
+  INFLUX_BUCKET: sensor
+  NOTIFIER_URL: "http://100.88.137.43:30800"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mosquitto-config
+  namespace: guardedge
+data:
+  mosquitto.conf: |
+    listener 1884 0.0.0.0
+    allow_anonymous false
+    password_file /mosquitto/auth/passwd
+    acl_file /mosquitto/auth/acl
+    persistence true
+    persistence_location /mosquitto/data/
+    log_dest stdout
+    log_type error
+    log_type warning
+    log_type notice
+    log_type information
+    connection_messages true
+  acl: |
+    # ESP32 A: hanya boleh publish data lingkungan
+    user esp32-a
+    topic write guardedge/room1/env
+    topic readwrite guardedge/room1/device/esp32-a/online
+
+    # ESP32 B: publish gerakan + status buzzer, terima perintah buzzer
+    user esp32-b
+    topic write guardedge/room1/motion
+    topic write guardedge/room1/buzzer/state
+    topic read guardedge/room1/buzzer/cmd
+    topic readwrite guardedge/room1/device/esp32-b/online
+
+    # Pod GuardEdge (fusion, camera, ai, alarm)
+    user guardedge
+    topic readwrite guardedge/#
